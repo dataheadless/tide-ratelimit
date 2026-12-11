@@ -189,6 +189,23 @@ Prior art Tide builds on:
 So: not "no one thought of any piece," but "no one assembled these pieces around this invariant and shipped it
 open-source." A defensible, truthful claim — a better footing than an overclaim a reviewer can puncture.
 
+## 8. Security
+
+A rate limiter is a security control, so Tide has an explicit adversarial design. The headline idea connects
+directly to §4: **`Δ_max` is not only a correctness bound, it is the maximum gain available to an attacker who
+can induce a partition.** Minimizing and proving it is therefore a security objective, and the guarantee we
+aim to publish is the stronger **"over-admission is bounded by `Δ_max` and repaid, even with up to `f`
+Byzantine nodes"** — the *Byzantine-bounded overshoot* claim.
+
+The coordination layer defends against a lying node with **signed gossip** and **robust aggregation** (trimmed
+mean, not a sum, so one liar's influence is bounded), and against a future quantum adversary with
+**post-quantum signatures** (ML-DSA). Quantum gives no speedup to the admission decision itself; the only
+honest quantum angle is protecting the long-lived integrity of coordination.
+
+- Attackers, assets, and threat/mitigation table: [THREAT_MODEL.md](THREAT_MODEL.md)
+- Signed + robust + post-quantum gossip (the M2 design): [GOSSIP_SECURITY.md](GOSSIP_SECURITY.md)
+- Adversarial validation (lying nodes, timed partitions, replay): [SIMULATION.md](SIMULATION.md) §5
+
 ## References
 
 - Netflix — *Performance Under Load* / `concurrency-limits`

@@ -51,6 +51,14 @@ Three loops over one shared kernel:
 
 The ledger is the new idea — an amortized, bounded, self-repaying error term that gives a local-first limiter the long-run accuracy only a central store used to offer. The full design, math, and honest prior-art accounting are in **[docs/DESIGN.md](docs/DESIGN.md)**.
 
+## Security
+
+A rate limiter is a security control, so Tide is designed adversarially. The key idea: the overshoot bound `Δ_max` is also **the maximum gain available to an attacker who can induce a partition**, so proving and minimizing it is a security guarantee — the goal is *Byzantine-bounded overshoot*. The coordination layer resists a lying node with **signed gossip + robust (trimmed-mean) aggregation**, and a future quantum adversary with **post-quantum signatures (ML-DSA)**. Quantum offers no speedup to the limiter itself; that's stated plainly, not hyped.
+
+- [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — attackers, assets, threats, mitigations
+- [docs/GOSSIP_SECURITY.md](docs/GOSSIP_SECURITY.md) — signed, robust, post-quantum gossip (M2 design)
+- [docs/SIMULATION.md](docs/SIMULATION.md) — adversarial validation harness
+
 ## Build
 
 Requires JDK 21+ and Maven.
@@ -62,8 +70,8 @@ mvn -B verify      # compile + run tests
 ## Roadmap
 
 - [x] **M0** — single-node GCRA kernel + tests
-- [ ] **M1** — `tide-sim`: deterministic simulator with partition injection; prove the overshoot bound holds
-- [ ] **M2** — `tide-gossip`: SWIM membership + demand/admission gossip; 5-node partition demo
+- [ ] **M1** — `tide-sim`: deterministic simulator with partition injection + adversarial mode; prove the overshoot bound holds ([design](docs/SIMULATION.md))
+- [ ] **M2** — `tide-gossip`: SWIM membership + signed, robust, post-quantum gossip ([design](docs/GOSSIP_SECURITY.md))
 - [ ] **M3** — integrations: Spring Cloud Gateway filter, servlet filter, gRPC interceptor; Grafana dashboard of the ledger
 - [ ] **M4** — formalize the bound as a theorem; benchmark vs. central-Redis and plain-gossip; write-up
 
