@@ -48,7 +48,12 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class Gcra {
 
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
-    private static final long UNINITIALIZED = Long.MIN_VALUE;
+
+    /**
+     * Sentinel for "no arrival has been seen yet", used by {@link #tatNanos()} and accepted by the
+     * state-carrying constructor {@link #Gcra(double, double, long)}.
+     */
+    public static final long UNINITIALIZED = Long.MIN_VALUE;
 
     /** Nanoseconds required to "earn" one cost unit (the emission interval, scaled per unit). */
     private final double nanosPerUnit;
@@ -75,6 +80,35 @@ public final class Gcra {
         }
         this.nanosPerUnit = NANOS_PER_SECOND / ratePerSecond;
         this.toleranceNanos = (long) (burst * nanosPerUnit);
+    }
+
+    /**
+     * Creates a limiter that resumes from a previously captured virtual-scheduler state.
+     *
+     * <p>The theoretical arrival time (TAT) is an absolute point on the monotonic clock, independent of the
+     * rate, so it carries over cleanly when a node <em>resizes</em> its allocation — for example when a
+     * distributed share or a debt-corrected refill rate changes between control epochs. Passing
+     * {@link #UNINITIALIZED} is equivalent to the two-argument constructor (start fresh).
+     *
+     * @param ratePerSecond  sustained admission rate in cost units per second; must be &gt; 0
+     * @param burst          burst tolerance in cost units; must be &ge; 1
+     * @param initialTatNanos a TAT captured from {@link #tatNanos()}, or {@link #UNINITIALIZED} to start fresh
+     * @throws IllegalArgumentException if {@code ratePerSecond} or {@code burst} is out of range
+     */
+    public Gcra(double ratePerSecond, double burst, long initialTatNanos) {
+        this(ratePerSecond, burst);
+        this.tat.set(initialTatNanos);
+    }
+
+    /**
+     * Returns the current theoretical arrival time in {@link System#nanoTime()} units, or
+     * {@link #UNINITIALIZED} if no arrival has been admitted yet. Feed it to
+     * {@link #Gcra(double, double, long)} to resume an equivalent limiter at a different rate or burst.
+     *
+     * @return the TAT, or {@link #UNINITIALIZED}
+     */
+    public long tatNanos() {
+        return tat.get();
     }
 
     /**

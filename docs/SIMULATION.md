@@ -1,8 +1,44 @@
 # Tide — Simulator Design (`tide-sim`, M1)
 
-> Status: design for the `tide-sim` module. The simulator is the single highest-leverage artifact: it turns
-> the overshoot bound from a sketch (DESIGN.md §4) into a measured graph, and it is where every adversarial
-> claim in [THREAT_MODEL.md](THREAT_MODEL.md) is validated **before** any networking is written.
+> Status: **implemented.** The simulator is the single highest-leverage artifact: it turns the overshoot bound
+> from a sketch (DESIGN.md §4) into a measured graph, and it is where every adversarial claim in
+> [THREAT_MODEL.md](THREAT_MODEL.md) is validated **before** any networking is written.
+
+## 0. What is built
+
+The discrete, per-request, multi-node event simulator lives in `tide-sim` and drives the **real**
+[`Gcra`](../tide-core/src/main/java/io/github/dataheadless/tide/Gcra.java) kernel — resized each control epoch
+at its current burst fill level — across a modelled gossip bus. Reproduce every dataset as CSV:
+
+```
+mvn -q -pl tide-sim -am package
+java -cp tide-sim/target/classes:tide-core/target/classes io.github.dataheadless.tide.sim.SimMain
+
+# or, via the configured exec plugin (needs network for the plugin on first run):
+mvn -q -pl tide-sim -am exec:java
+```
+
+| Concept (this doc) | Class |
+|---|---|
+| Trace / arrivals | [`Arrival`](../tide-sim/src/main/java/io/github/dataheadless/tide/sim/Arrival.java), [`Workload`](../tide-sim/src/main/java/io/github/dataheadless/tide/sim/Workload.java) (uniform + Poisson, seeded) |
+| Gossip bus (partition, liars) | [`GossipBus`](../tide-sim/src/main/java/io/github/dataheadless/tide/sim/GossipBus.java) |
+| Baselines | [`SharePolicy`](../tide-sim/src/main/java/io/github/dataheadless/tide/sim/SharePolicy.java) = `CENTRAL`, `LOCAL_STATIC`, `GOSSIP_NAIVE`, `TIDE`, `ESCROW` |
+| Scheduler + nodes + metrics | [`ClusterSim`](../tide-sim/src/main/java/io/github/dataheadless/tide/sim/ClusterSim.java), [`RunResult`](../tide-sim/src/main/java/io/github/dataheadless/tide/sim/RunResult.java) |
+| Scenario assertions (S1, S3, A1, A2) | [`ClusterSimTest`](../tide-sim/src/test/java/io/github/dataheadless/tide/sim/ClusterSimTest.java) |
+| Kernel fuzz (A5) | [`GcraTest`](../tide-core/src/test/java/io/github/dataheadless/tide/GcraTest.java) |
+
+The headline run (2 gateways, `R`=100, burst 20, a 5 s split) measures exactly the shape §3 predicts:
+
+| policy | max \|E\| | final debt | repayment |
+|---|---|---|---|
+| `central` | 20 (one burst) | 20 | — (flat) |
+| `local_static` | 40 | 40 | — (flat) |
+| `gossip_naive` | 540 | 540 | **never repays** |
+| `tide` | 502 (accrues like naive) | **0** | 4.6 s |
+| `escrow` | 0 | 0 | — (hard envelope) |
+
+`A1`/duration-independence is a sweep: naive `max|E|` grows 540 → 1040 → 2040 as the split goes 5 → 10 → 20 s
+(no finite bound), while escrow stays flat regardless of duration.
 
 ## 1. Goals
 

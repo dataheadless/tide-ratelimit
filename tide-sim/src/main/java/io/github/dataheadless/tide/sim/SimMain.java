@@ -29,9 +29,11 @@ import java.util.List;
  *   java -cp tide-sim/target/classes io.github.dataheadless.tide.sim.SimMain
  * }</pre>
  *
- * <p>Two datasets are printed. The <b>repayment</b> rows reproduce the preprint's fluid experiment (no
- * feedback vs. feedback vs. demand-limited). The <b>isolation</b> rows show debt vs. partition duration under
- * the naive policy (unbounded) and under escrow/frozen shares (flat).
+ * <p>The datasets: <b>repayment</b> and <b>isolation</b> reproduce the first preprint's fluid experiments;
+ * <b>recovery</b> reproduces TIDE-BQ's Figure 2; and <b>partition_eventsim</b> is the headline M1 result — the
+ * measured debt through a partition for every policy, produced by the discrete per-request {@link ClusterSim}
+ * driving the real {@link io.github.dataheadless.tide.Gcra} kernel across a modelled gossip bus — followed by
+ * a per-run summary.
  */
 public final class SimMain {
 
@@ -68,6 +70,45 @@ public final class SimMain {
             System.out.printf("proportional,%d,%.2f%n", t, RecoveryModel.proportionalDebt(d0, h, t));
             System.out.printf("fixed_withholding,%d,%.2f%n", t, RecoveryModel.fixedWithholdingDebt(d0, rho, r, t));
             System.out.printf("robust_envelope,%d,%.2f%n", t, RecoveryModel.robustEnvelope(d0, outstanding, rho, r, t));
+        }
+
+        emitPartitionEventSim();
+    }
+
+    /**
+     * The headline M1 deliverable (SIMULATION.md §3): the measured debt {@code E(t)} through a partition,
+     * for every policy, produced by the discrete per-request {@link ClusterSim} driving the real GCRA kernel.
+     * Central stays flat near zero; naive steps up and stays up; Tide repays after heal; escrow holds a hard
+     * envelope. A summary line per run follows (§6).
+     */
+    private static void emitPartitionEventSim() {
+        double rk = 100.0;
+        double burst = 20.0;
+        double tau = 5.0;
+        double start = 2.0;
+        double duration = start + tau + 13.0;
+
+        System.out.println();
+        System.out.println("# dataset=partition_eventsim (ClusterSim: real GCRA across 2 gateways, R=100, "
+                + "split [" + start + "," + (start + tau) + ")s)");
+        System.out.println("policy,t_s,debt,admitted_rate,partitioned");
+        for (SharePolicy policy : SharePolicy.values()) {
+            RunResult res = new ClusterSim(
+                    ClusterSim.Config.partitionScenario(policy, 2, rk, burst, start, start + tau, duration)).run();
+            for (RunResult.Sample s : res.samples()) {
+                System.out.printf("%s,%.1f,%.2f,%.2f,%d%n", policy.name().toLowerCase(), s.tSeconds(),
+                        s.debt(), s.admittedRate(), s.partitioned() ? 1 : 0);
+            }
+        }
+
+        System.out.println();
+        System.out.println("# dataset=partition_summary (per-run summary, SIMULATION.md §6)");
+        System.out.println("policy,max_abs_debt,final_debt,repayment_s");
+        for (SharePolicy policy : SharePolicy.values()) {
+            RunResult res = new ClusterSim(
+                    ClusterSim.Config.partitionScenario(policy, 2, rk, burst, start, start + tau, duration)).run();
+            System.out.printf("%s,%.2f,%.2f,%.2f%n", policy.name().toLowerCase(), res.maxAbsDebt(),
+                    res.finalDebt(), res.repaymentTimeSeconds(0.10));
         }
     }
 
