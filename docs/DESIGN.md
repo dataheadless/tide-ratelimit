@@ -131,6 +131,16 @@ quantity** — bounded during isolation *only under a stated aggregate-rate enve
 afterward *only under stated conditions*. The paper's fluid experiment (§4) and `tide-sim` (M1) measure
 exactly these.
 
+**Upgrade — a duration-independent bound via escrow.** A second preprint,
+[TIDE-BQ](papers/tide-bq/README.md), takes the escrow option from (a) and makes it the primary mechanism:
+conserved spending rights, minted at a paced rate by a Byzantine fault-tolerant committee and debited at a
+resource gate, give `A(s,t) ≤ G(s,t) + B + Δ` (its Theorem 3) — independent of partition *duration* and even
+of whether accounting messages are authenticated — with a recovery bound that accounts for outstanding rights
+(Theorem 4). The cost is a **failure-mode flip**: TIDE-BQ *under*-admits when the minting quorum is
+unavailable (safety over availability), where local-first Tide over-admits (availability over safety). The two
+are points on one spectrum — choose by whether a hard budget or low-latency availability matters more. The
+`tide-sim` module reproduces TIDE-BQ's Figure 2 recovery curves and its sizing example.
+
 **Tradeoff, stated plainly:** a tenant that got a free burst during a partition is throttled slightly below
 its limit just afterward (the average is preserved, but it must be *visible* — `E_k` and "repaying" are
 first-class metrics). Stability needs `K` tuned against the tick period; too aggressive and the fleet
