@@ -44,7 +44,7 @@ subject of this document.
 |---|---|---|---|
 | T1 | **Resource-exhaustion / algorithmic-complexity attack** | One request costing 100–1000× normal | **Cost-unit charging** — limit *work*, not request count. Expensive calls are weighted. |
 | T2 | **Tenant starvation** | Hostile tenant floods to crowd out others | Work-conserving weighted fairness; a tenant can only ever consume its weighted share of `R`. |
-| T3 | **Partition-induction for a free burst** | Network adversary splits the fleet so each side over-admits | Over-admission is bounded by `Δ_max` and **repaid** on heal. See §5 — this bound *is* the attacker's max gain. |
+| T3 | **Partition-induction / holding a split open** | Network adversary splits the fleet so each side over-admits | Bounded **only** under a stated envelope (bounded duration, frozen shares, or escrow); **unbounded** under the naive policy if the split is sustained. Repaid on heal. See §5. |
 | T4 | **Byzantine gossip (demand inflation)** | Compromised node reports huge demand to grab quota | **Robust aggregation** (trimmed mean / median, bounded per-node contribution) instead of a sum; see GOSSIP_SECURITY.md. |
 | T5 | **Ledger forgery (credit inflation)** | Node fakes low admission counts to bank negative `E_k` (burst credit) | Signed, sequence-numbered admission reports; credit is clamped to `B_k`; epochs are tamper-evident. |
 | T6 | **Gossip replay / spoofing** | Replaying or forging old gossip to rewind shares | Per-message signatures + monotonic sequence numbers + short epochs; reject stale. |
@@ -53,17 +53,25 @@ subject of this document.
 | T9 | **Limiter-as-amplifier DoS** | Flood the gossip/control plane to knock out enforcement | Gossip is off the request path; on gossip failure a node **fails safe** to its last-known local shares (keeps enforcing, never opens up). |
 | T10 | **Harvest-now-decrypt-later** | Record signed gossip to forge it once classical crypto breaks | **Post-quantum signatures** (ML-DSA) on gossip; see GOSSIP_SECURITY.md §4. |
 
-## 5. The central insight: `Δ_max` is the adversary's budget
+## 5. The central insight: an induced partition is a debt-accumulation attack
 
-Tide's local-first design admits extra traffic during a partition, bounded by `Δ_max` (DESIGN.md §4). From a
-security standpoint this is not just a correctness bound — it is the **maximum gain available to an attacker
-who can induce a partition.** Therefore:
+Tide's local-first design admits extra traffic during a partition. The security-critical fact — made precise
+in [TIDE-Research-Paper.md](TIDE-Research-Paper.md) §3.1 and [DESIGN.md](DESIGN.md) §4 — is that **under the
+naive demand-proportional policy this excess has no finite bound if the attacker can hold the partition
+open:** two isolated gateways each normalize to `R_k` and together admit ~`2R_k`, so debt grows at ~`R_k` per
+second for as long as the split lasts. An attacker who can induce and *sustain* a partition is running a
+debt-accumulation attack (and, on heal, forces honest tenants below their rate while the debt is repaid).
 
-- Minimizing and *proving* `Δ_max` is a security objective, not only a performance one.
-- The guarantee we aim to publish is stronger than "approximately correct": it is **"over-admission is bounded
-  by `Δ_max` and repaid within `O(1/K_I)`, even in the presence of up to `f` Byzantine nodes."** That is the
-  "Byzantine-bounded overshoot" claim, and it is what makes Tide a security contribution and not just a
-  systems one.
+This turns a correctness choice into a security requirement:
+
+- A duration-independent envelope is **not** free. Bounding the attacker's maximum gain to a finite `Δ_max`
+  requires an explicit mechanism — a **bounded trust in partition duration**, a **frozen collectively-valid
+  share set**, or **conserved quota rights (escrow)** — chosen deliberately in hardened deployments.
+- The target guarantee is therefore **conditional**, and we state it as such: *"with frozen shares (or escrow)
+  and up to `f` Byzantine nodes under robust aggregation, over-admission is bounded by `Δ_max` and repaid
+  after reconciliation."* We do **not** claim an unconditional bound.
+- Bounding `Δ_max` also bounds the collateral throttling of honest tenants during repayment — the
+  other-direction harm of a sustained split.
 
 ## 6. Validation — adversarial testing (gates the claim)
 
