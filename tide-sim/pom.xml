@@ -14,6 +14,11 @@
   <name>Tide :: Simulator</name>
   <description>Deterministic simulator: a discrete per-request, multi-node event sim driving the real GCRA kernel across a modelled gossip bus (partition, liars), plus fluid models reproducing both preprints' figures. No real time, no network.</description>
 
+  <properties>
+    <!-- Research/validation artifact, not a published library. -->
+    <maven.deploy.skip>true</maven.deploy.skip>
+  </properties>
+
   <build>
     <plugins>
       <!-- `mvn -pl tide-sim -am exec:java -Dexec.mainClass=...SimMain` emits every dataset as CSV. -->

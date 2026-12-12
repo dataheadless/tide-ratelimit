@@ -6,7 +6,7 @@
 
 **A decentralized, cost-aware rate limiter that is fast like a local limiter and accurate like a central one — because it treats admitted traffic as a conserved quantity and repays its own overshoot.**
 
-> ⚠️ **Status: v0.x, experimental.** The single-node kernel works and is tested. The distributed layers and the overshoot bound are in design and simulation. The bound is currently a proof *sketch*, not a verified theorem. See the [roadmap](#roadmap). Not yet ready for production.
+> ⚠️ **Status: v0.x, experimental.** The single-node pieces — the kernel, the keyed registry, the servlet filter, and the Micrometer metrics — work, are tested, and are usable today. The **distributed** coordination layer and the overshoot bound are still in design and simulation; the bound is a proof *sketch*, not a verified theorem. Use Tide on a single node now; don't yet rely on the cross-fleet guarantee. See the [roadmap](#roadmap).
 
 ## The problem
 
@@ -35,7 +35,47 @@ if (limiter.allow(1.0)) {
 }
 ```
 
-It is exact, O(1), thread-safe, and allocates nothing on the hot path, so garbage collection never touches an admission decision.
+It is exact, O(1), thread-safe, and allocates nothing on the hot path, so garbage collection never touches an admission decision. A quick JMH run (`tide-bench`) measures the `allow` path at **~18 ns/op and ≈0 B/op** — the allocation-free claim is a number, not a promise.
+
+## Using Tide today (single node)
+
+Beyond the raw kernel, three thin layers make Tide drop-in for a real service.
+
+**Per-key limits with a bounded footprint** — one limiter per tenant/API-key/IP, with idle eviction so a long tail of keys can't leak memory:
+
+```java
+import io.github.dataheadless.tide.LimiterRegistry;
+import java.time.Duration;
+
+LimiterRegistry<String> limits = LimiterRegistry.<String>perSecond(100.0, 20.0)
+        .maxKeys(100_000)
+        .idleTtl(Duration.ofMinutes(10))
+        .build();
+
+if (limits.allow(tenantId)) { /* serve */ } else { /* 429 */ }
+```
+
+**Servlet filter** (`tide-servlet`) — works in any Jakarta servlet container and Spring MVC; sends `429` + `Retry-After` on rejection:
+
+```java
+RateLimitFilter filter = RateLimitFilter.builder(limits)
+        .keyBy(RateLimitFilter.byHeader("X-Api-Key"))   // or byClientIp()
+        .build();
+```
+
+**Metrics** (`tide-micrometer`) — admitted/rejected counters and a key-count gauge on any Micrometer backend:
+
+```java
+new TideMetrics(limits).bindTo(meterRegistry);   // tide.limiter.{admitted,rejected,keys}
+```
+
+| Module | Published | Purpose |
+|---|---|---|
+| `tide-core` | ✅ | GCRA kernel + `LimiterRegistry` (zero dependencies) |
+| `tide-servlet` | ✅ | `jakarta.servlet` rate-limit filter |
+| `tide-micrometer` | ✅ | Micrometer `MeterBinder` |
+| `tide-sim` | — | Multi-node + adversarial simulator (validation) |
+| `tide-bench` | — | JMH microbenchmarks |
 
 ## Why not Bucket4j or Resilience4j?
 
@@ -70,9 +110,10 @@ mvn -B verify      # compile + run tests
 ## Roadmap
 
 - [x] **M0** — single-node GCRA kernel + tests
-- [~] **M1** — `tide-sim`: **fluid model shipped** — reproduces the preprint's Table 1 in CI and demonstrates the conditional bound (naive = unbounded, escrow/frozen = bounded) ([design](docs/SIMULATION.md)). Next: the discrete, per-request multi-node + adversarial simulator.
-- [ ] **M2** — `tide-gossip`: SWIM membership + signed, robust, post-quantum gossip ([design](docs/GOSSIP_SECURITY.md))
-- [ ] **M3** — integrations: Spring Cloud Gateway filter, servlet filter, gRPC interceptor; Grafana dashboard of the ledger
+- [x] **M1** — `tide-sim`: the discrete, per-request **multi-node event simulator** driving the real kernel across a modelled gossip bus (partition, liars), reproducing the partition/repayment and duration-independence results — plus both preprints' figures — as CI-checked assertions ([design](docs/SIMULATION.md))
+- [x] **Production single-node** — keyed `LimiterRegistry` (bounded footprint), `tide-servlet` filter, `tide-micrometer` metrics, `tide-bench` JMH benchmarks, Maven Central [release plumbing](RELEASING.md)
+- [ ] **M2** — `tide-gossip`: SWIM membership + signed, robust, post-quantum gossip ([design](docs/GOSSIP_SECURITY.md)) — swap the simulator's modelled bus for a real transport, reusing the validated policies
+- [ ] **M3** — more integrations: Spring Cloud Gateway filter, gRPC interceptor; Grafana dashboard of the ledger
 - [ ] **M4** — formalize the bound as a theorem; benchmark vs. central-Redis and plain-gossip; write-up
 
 Progress is tracked in [issues](https://github.com/dataheadless/tide-ratelimit/issues).
