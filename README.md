@@ -112,7 +112,7 @@ mvn -B verify      # compile + run tests
 - [x] **M0** — single-node GCRA kernel + tests
 - [x] **M1** — `tide-sim`: the discrete, per-request **multi-node event simulator** driving the real kernel across a modelled gossip bus (partition, liars), reproducing the partition/repayment and duration-independence results — plus both preprints' figures — as CI-checked assertions ([design](docs/SIMULATION.md))
 - [x] **Production single-node** — keyed `LimiterRegistry` (bounded footprint), `tide-servlet` filter, `tide-micrometer` metrics, `tide-bench` JMH benchmarks, Maven Central [release plumbing](RELEASING.md)
-- [ ] **M2** — `tide-gossip`: SWIM membership + signed, robust, post-quantum gossip ([design](docs/GOSSIP_SECURITY.md)) — swap the simulator's modelled bus for a real transport, reusing the validated policies
+- [~] **M2** — `tide-gossip`: the real coordination layer ([plan](docs/M2_PLAN.md), [security design](docs/GOSSIP_SECURITY.md)). **Phase 1 landed**: the sim-validated control law is extracted into a pure `ShareController` in `tide-core`, so production and simulator run identical logic. Next: an in-memory coordinator, then UDP transport.
 - [ ] **M3** — more integrations: Spring Cloud Gateway filter, gRPC interceptor; Grafana dashboard of the ledger
 - [ ] **M4** — formalize the bound as a theorem; benchmark vs. central-Redis and plain-gossip; write-up
 

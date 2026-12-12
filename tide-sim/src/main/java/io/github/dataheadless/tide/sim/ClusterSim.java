@@ -16,6 +16,7 @@
 package io.github.dataheadless.tide.sim;
 
 import io.github.dataheadless.tide.Gcra;
+import io.github.dataheadless.tide.ShareController;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -102,6 +103,9 @@ public final class ClusterSim {
     private final double[] admittedPerTenant;
     private final double[] admittedPerNode;
 
+    /** The shared, sim-validated control law for the share-based policies (null for CENTRAL/ESCROW). */
+    private final ShareController controller;
+
     public ClusterSim(Config cfg) {
         this.cfg = cfg;
         this.n = cfg.nodes();
@@ -119,6 +123,22 @@ public final class ClusterSim {
         this.central = new Gcra[t];
         this.admittedPerTenant = new double[t];
         this.admittedPerNode = new double[n];
+        this.controller = buildController(cfg, n);
+    }
+
+    private static ShareController buildController(Config cfg, int nodes) {
+        ShareController.Aggregation agg = cfg.robustAggregation()
+                ? ShareController.Aggregation.BOUNDED
+                : ShareController.Aggregation.SUM;
+        return switch (cfg.policy()) {
+            case LOCAL_STATIC -> ShareController.builder(cfg.target(), ShareController.Policy.LOCAL_STATIC)
+                    .nodes(nodes).build();
+            case GOSSIP_NAIVE -> ShareController.builder(cfg.target(), ShareController.Policy.DEMAND_PROPORTIONAL)
+                    .aggregation(agg).build();
+            case TIDE -> ShareController.builder(cfg.target(), ShareController.Policy.LEDGER_CORRECTED)
+                    .gainK(cfg.gainK()).aggregation(agg).build();
+            case CENTRAL, ESCROW -> null; // not share-based
+        };
     }
 
     private int idx(int node, int tenant) {
@@ -223,7 +243,7 @@ public final class ClusterSim {
         for (int tenant = 0; tenant < t; tenant++) {
             for (int node = 0; node < n; node++) {
                 int[] vis = cfg.bus().visibleTo(node, epochStart);
-                double rate = shareRate(node, tenant, vis, tNow, r);
+                double rate = shareRate(node, tenant, vis, tNow);
                 int i = idx(node, tenant);
                 if (rate > 0) {
                     long newTat;
@@ -248,44 +268,27 @@ public final class ClusterSim {
         }
     }
 
-    private double shareRate(int node, int tenant, int[] vis, double tNow, double r) {
-        if (cfg.policy() == SharePolicy.LOCAL_STATIC) {
-            return r / n;
-        }
-        // Demand-proportional share over the visible set, with optional bounded per-node contribution.
-        double myDemand = reportedDemand(node, tenant);
-        double sumDemand = 0.0;
-        for (int j : vis) {
-            sumDemand += reportedDemand(j, tenant);
-        }
-        double share = sumDemand > 0 ? r * (myDemand / sumDemand) : r / vis.length;
-
-        if (cfg.policy() == SharePolicy.GOSSIP_NAIVE) {
-            return share;
-        }
-        // TIDE: subtract the ledger correction computed from the visible admission history.
+    /**
+     * Assembles this node's view of the visible fleet and delegates the rate decision to the shared
+     * {@link ShareController} — the same control law that ships in the production coordinator. The simulator's
+     * only additions are the adversary distortions ({@link #reportedDemand}/{@link #reportedAdmitted}) applied
+     * to the <em>inputs</em>; the controller's own {@code BOUNDED} aggregation is the defence against them.
+     */
+    private double shareRate(int node, int tenant, int[] vis, double tNow) {
+        double[] demands = new double[vis.length];
         double visAdmitted = 0.0;
-        for (int j : vis) {
-            visAdmitted += reportedAdmitted(j, tenant);
+        for (int k = 0; k < vis.length; k++) {
+            demands[k] = reportedDemand(vis[k], tenant);
+            visAdmitted += reportedAdmitted(vis[k], tenant);
         }
-        double eVis = visAdmitted - r * tNow;
-        // Debt-corrected refill rate. The correction is subtract-only: a node in debt (E > 0) throttles
-        // below its share to repay, but banked credit (E < 0) never pushes it above its fair share — Tide
-        // "caps spendable credit" (DESIGN §4). This is what makes the ledger a repayment mechanism rather
-        // than a way to bank and later dump a burst. May go non-positive; the caller then fully throttles.
-        return share - cfg.gainK() * Math.max(0.0, eVis) / vis.length;
+        return controller.correctedRate(reportedDemand(node, tenant), demands, visAdmitted, tNow);
     }
 
-    /** A node's reported demand rate for the last epoch, with a liar's inflation and robust clamping applied. */
+    /** A node's reported demand rate for the last epoch, with a liar's inflation applied (an adversary input). */
     private double reportedDemand(int node, int tenant) {
         double d = lastEpochDemand[idx(node, tenant)] / cfg.epochSeconds();
         if (cfg.bus().isLiar(node)) {
             d *= cfg.bus().demandInflation();
-        }
-        // Robust aggregation bounds each node's contribution to its largest legitimate share (the full target),
-        // so a single liar inflating demand cannot starve honest gateways. Naive aggregation trusts the report.
-        if (cfg.robustAggregation()) {
-            d = Math.min(d, cfg.target());
         }
         return d;
     }
