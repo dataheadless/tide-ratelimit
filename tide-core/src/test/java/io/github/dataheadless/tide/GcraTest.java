@@ -91,6 +91,64 @@ class GcraTest {
     }
 
     @Test
+    @DisplayName("tatNanos is UNINITIALIZED until first admission, then tracks the scheduler")
+    void tatSnapshotTracksState() {
+        Gcra limiter = new Gcra(10.0, 5.0);
+        assertEquals(Gcra.UNINITIALIZED, limiter.tatNanos(), "a fresh limiter has no TAT");
+        assertTrue(limiter.allowAt(1.0, 0L));
+        // One unit at 10 units/sec advances the TAT by 100ms from the arrival instant.
+        assertEquals(NANOS_PER_SECOND / 10, limiter.tatNanos(), "TAT advances by one emission interval");
+    }
+
+    @Test
+    @DisplayName("resizing via the state-carrying constructor preserves burst state across a rate change")
+    void resizePreservesState() {
+        Gcra before = new Gcra(10.0, 5.0);
+        for (int i = 0; i < 6; i++) {
+            assertTrue(before.allowAt(1.0, 0L));
+        }
+        assertFalse(before.allowAt(1.0, 0L), "burst is spent before the resize");
+
+        // Resize to a faster rate but carry the spent state: the bucket must still be spent at t=0.
+        Gcra after = new Gcra(100.0, 5.0, before.tatNanos());
+        assertFalse(after.allowAt(1.0, 0L), "a resumed limiter keeps the spent burst, not a fresh one");
+
+        // UNINITIALIZED means start fresh, matching the two-argument constructor.
+        Gcra fresh = new Gcra(100.0, 5.0, Gcra.UNINITIALIZED);
+        assertTrue(fresh.allowAt(1.0, 0L), "resuming from UNINITIALIZED starts with a full burst");
+    }
+
+    @Test
+    @DisplayName("A5 fuzz: under random costs and clocks, admitted work never exceeds rate·elapsed + burst")
+    void fuzzNeverAdmitsAboveRatePlusBurst() {
+        java.util.Random rng = new java.util.Random(42);
+        double rate = 137.0;
+        double burst = 11.0;
+        for (int trial = 0; trial < 200; trial++) {
+            Gcra limiter = new Gcra(rate, burst);
+            long now = 0L;
+            double admitted = 0.0;
+            double maxCost = 0.0;
+            long start = -1L;
+            for (int i = 0; i < 2_000; i++) {
+                now += (long) (rng.nextDouble() * (NANOS_PER_SECOND / 50)); // 0..20ms jitter forward
+                double cost = 0.1 + rng.nextDouble() * 5.0;
+                maxCost = Math.max(maxCost, cost);
+                if (limiter.allowAt(cost, now)) {
+                    if (start < 0) {
+                        start = now;
+                    }
+                    admitted += cost;
+                }
+            }
+            double elapsedSeconds = (now - start) / (double) NANOS_PER_SECOND;
+            double ceiling = rate * elapsedSeconds + burst + maxCost; // +maxCost: the in-flight admission
+            assertTrue(admitted <= ceiling,
+                    "trial " + trial + ": admitted " + admitted + " exceeded ceiling " + ceiling);
+        }
+    }
+
+    @Test
     @DisplayName("invalid configuration and inputs are rejected")
     void rejectsInvalidInput() {
         assertThrows(IllegalArgumentException.class, () -> new Gcra(0.0, 5.0));

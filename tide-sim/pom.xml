@@ -12,7 +12,21 @@
 
   <artifactId>tide-sim</artifactId>
   <name>Tide :: Simulator</name>
-  <description>Deterministic fluid-model simulator: reproduces the preprint's repayment experiment and the conditional-bound (naive vs. escrow) result. No real time, no network.</description>
+  <description>Deterministic simulator: a discrete per-request, multi-node event sim driving the real GCRA kernel across a modelled gossip bus (partition, liars), plus fluid models reproducing both preprints' figures. No real time, no network.</description>
+
+  <build>
+    <plugins>
+      <!-- `mvn -pl tide-sim -am exec:java -Dexec.mainClass=...SimMain` emits every dataset as CSV. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.2.0</version>
+        <configuration>
+          <mainClass>io.github.dataheadless.tide.sim.SimMain</mainClass>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
 
   <dependencies>
     <dependency>
