@@ -1,0 +1,57 @@
+# M2 — `tide-gossip`: the real coordination layer
+
+> Status: planning + Phase 1 landed. M2 turns N independent single-node limiters into one coordinated fleet —
+> moving the control law the simulator validates onto a real network. The guarantee analysis is in
+> [DESIGN.md](DESIGN.md) §4 and the preprints; the security design is in [GOSSIP_SECURITY.md](GOSSIP_SECURITY.md);
+> this document is the engineering plan.
+
+## The de-risking idea
+
+The share/ledger control law is already written and CI-validated inside the simulator. Rather than
+re-implement it for production, we **extracted it into a pure, tested component** —
+[`ShareController`](../tide-core/src/main/java/io/github/dataheadless/tide/ShareController.java) in `tide-core`
+— that both the simulator and the production coordinator call. The simulator's modelled `GossipBus` is then
+just an in-memory implementation of the real transport interface, so the deterministic partition/repayment
+and adversarial tests keep guarding the code that actually ships.
+
+## Settled decisions
+
+| Decision | Choice | Why |
+|---|---|---|
+| Transport & membership | **Minimal UDP + static peer list** first; SWIM failure detection later | No heavy dependency, full control, fits the zero-dependency-core ethos |
+| Trust model | **Cooperative-trust first** (unauthenticated, single trust domain), sign later | Matches THREAT_MODEL v1; a working fleet soonest, honestly scoped |
+| Coordination granularity | **Per tenant/policy**, not per key | Bounded gossip payload; matches how real quota systems work |
+
+## Module layout (`tide-gossip`)
+
+| Piece | Job | Status |
+|---|---|---|
+| `ShareController` (`tide-core`) | Pure control law: visible peer demand + admissions → this node's rate | **done (Phase 1)** |
+| `GossipState` | Per-node record: demand, cumulative admissions, epoch, sequence number | Phase 2 |
+| `Transport` (SPI) | Send/receive bytes to peers; `InMemoryTransport` (tests) + `UdpTransport` (prod) | Phase 2/3 |
+| `Membership` | Static/config peer list; SWIM failure detection later | Phase 3/4 |
+| `GossipNode` | Ties `LimiterRegistry` + `ShareController` + `Transport` + a scheduled epoch tick together | Phase 2 |
+| `MessageCodec` / `MessageSigner` | Serialization; signing is a no-op SPI first (cooperative trust) | Phase 2 / Phase 4 |
+
+## Phases
+
+1. **Extract `ShareController`** — pure control law in `tide-core`, with the simulator refactored to use it.
+   **Landed.**
+2. **In-memory coordinator** — `GossipNode` over an `InMemoryTransport`; multi-node in-process integration
+   tests that replay the simulator's partition scenarios against the *real* coordinator code path.
+3. **Real transport** — UDP gossip + static peer list + an epoch clock; a runnable multi-process demo.
+4. **Hardening** — SWIM membership; signed, sequence-numbered gossip; then the robust-aggregation and
+   post-quantum (ML-DSA/ML-KEM) work already designed in [GOSSIP_SECURITY.md](GOSSIP_SECURITY.md).
+
+## Risks, stated up front
+
+- **Clock skew.** The ledger target is `R·t`, so nodes need roughly-aligned epoch clocks. We will state a
+  bounded-skew assumption explicitly and have each node use its own monotonic clock within an epoch.
+- **Coordination granularity at scale.** Coordinating per key does not scale to millions of keys; per
+  tenant/policy keeps the gossip payload bounded. Hot-key coordination is a possible later extension.
+- **Async correctness.** Real loss, reordering, and concurrency are harder than the simulator's lockstep
+  epochs. The `InMemoryTransport` integration tests (Phase 2) are the bridge: same logic, injected adversity,
+  still deterministic.
+- **Cooperative trust is a real limitation, not a TODO we hide.** Until Phase 4, `tide-gossip` is safe only
+  within a single trust domain (one service's own fleet on a trusted network). This is stated in the README
+  and in code, exactly as the threat model requires.
