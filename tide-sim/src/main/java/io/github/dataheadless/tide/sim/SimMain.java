@@ -54,6 +54,21 @@ public final class SimMain {
                 System.out.printf("%s,%d,%.2f%n", policy.name().toLowerCase(), tau, debt);
             }
         }
+
+        // TIDE-BQ Figure 2: recovery curves. R=10000, D0=100000, H=10, rho=0.2, outstanding=20000.
+        System.out.println();
+        System.out.println("# dataset=recovery (TIDE-BQ Figure 2)");
+        System.out.println("curve,t_s,debt");
+        double r = 10_000.0;
+        double d0 = 100_000.0;
+        double h = 10.0;
+        double rho = 0.2;
+        double outstanding = 20_000.0;
+        for (int t = 0; t <= 65; t++) {
+            System.out.printf("proportional,%d,%.2f%n", t, RecoveryModel.proportionalDebt(d0, h, t));
+            System.out.printf("fixed_withholding,%d,%.2f%n", t, RecoveryModel.fixedWithholdingDebt(d0, rho, r, t));
+            System.out.printf("robust_envelope,%d,%.2f%n", t, RecoveryModel.robustEnvelope(d0, outstanding, rho, r, t));
+        }
     }
 
     private static void emitFluid(String scenario, Params p) {

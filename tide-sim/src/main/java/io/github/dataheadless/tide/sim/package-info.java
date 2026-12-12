@@ -22,7 +22,11 @@
  *       preprint's reference experiment ({@code docs/TIDE-Research-Paper.md} Table 1).</li>
  *   <li>{@link io.github.dataheadless.tide.sim.PartitionModel} — debt accrual during isolation; encodes the
  *       conditional-bound counterexample (naive is unbounded; escrow/frozen is bounded).</li>
- *   <li>{@link io.github.dataheadless.tide.sim.SimMain} — emits both datasets as CSV for plotting.</li>
+ *   <li>{@link io.github.dataheadless.tide.sim.EscrowBudget} — the TIDE-BQ hard-envelope sizing
+ *       ({@code A ≤ G + B + Δ}); reproduces the paper's §5 sizing example.</li>
+ *   <li>{@link io.github.dataheadless.tide.sim.RecoveryModel} — the TIDE-BQ consumption-debt recovery curves;
+ *       reproduces Figure 2 (proportional, fixed-withholding, and robust-envelope).</li>
+ *   <li>{@link io.github.dataheadless.tide.sim.SimMain} — emits all datasets as CSV for plotting.</li>
  * </ul>
  *
  * <p>This is the fluid (aggregate) layer. The discrete, per-request multi-node event simulator that drives the

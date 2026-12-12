@@ -73,6 +73,15 @@ This turns a correctness choice into a security requirement:
 - Bounding `Δ_max` also bounds the collateral throttling of honest tenants during repayment — the
   other-direction harm of a sustained split.
 
+**The hardened answer (TIDE-BQ).** The [TIDE-BQ preprint](papers/tide-bq/README.md) resolves this with
+escrow: a Byzantine fault-tolerant committee (`n = 3f + 1`) mints conserved spending rights at a paced rate,
+and a resource gate debits them with durable, nonforkable, at-most-once state. Charged work over any window is
+then bounded by `G(s,t) + B + Δ` (Theorem 3), *independent of partition duration and of message
+authentication* — the conservation proof does not rely on demand-estimate accuracy or on honest gossip. The
+residual trust shifts to the metering/pacing clock and an authoritative resource fence, and availability drops
+when the minting quorum is unreachable. That is the deliberate safety-over-availability trade a hard budget
+requires.
+
 ## 6. Validation — adversarial testing (gates the claim)
 
 No "Byzantine-bounded" or "attack-resistant" language ships until these pass, implemented as an adversarial

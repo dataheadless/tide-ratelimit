@@ -49,7 +49,7 @@ Three loops over one shared kernel:
 2. **Gossip tick:** nodes exchange demand and admission counts; each takes a demand-proportional share of the global limit, and the fleet reconstructs the **credit ledger** `E = admitted − target`.
 3. **Health governor (slow):** the global limit itself breathes via AIMD on a backend-latency signal; tenant weights split it fairly.
 
-The ledger is the new idea — an explicit, repayable error term that gives a local-first limiter long-run accuracy a plain gossip limiter never recovers. The engineering design is in **[docs/DESIGN.md](docs/DESIGN.md)**; the formal analysis — the ledger, the *conditional* partition bound, the repayment result, and a reproducible fluid experiment — is in the **[technical preprint](docs/TIDE-Research-Paper.md)**.
+The ledger is the new idea — an explicit, repayable error term that gives a local-first limiter long-run accuracy a plain gossip limiter never recovers. The engineering design is in **[docs/DESIGN.md](docs/DESIGN.md)**; the formal analysis — the ledger, the *conditional* partition bound, the repayment result, and a reproducible fluid experiment — is in the **[technical preprint](docs/TIDE-Research-Paper.md)**. A second preprint, **[TIDE-BQ](docs/papers/tide-bq/README.md)** ([PDF](docs/papers/tide-bq/TIDE-BQ-Research-Paper.pdf)), develops a Byzantine-resilient, post-quantum variant whose escrow gate gives a *duration-independent* overshoot bound (`A ≤ G + B + Δ`), trading some availability for a hard budget. Both papers' figures are reproduced as CI tests in `tide-sim`.
 
 ## Security
 
