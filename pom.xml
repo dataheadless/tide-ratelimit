@@ -23,6 +23,7 @@
 
   <modules>
     <module>tide-core</module>
+    <module>tide-sim</module>
   </modules>
 
   <properties>

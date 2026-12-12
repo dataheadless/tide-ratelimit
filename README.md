@@ -70,7 +70,7 @@ mvn -B verify      # compile + run tests
 ## Roadmap
 
 - [x] **M0** — single-node GCRA kernel + tests
-- [ ] **M1** — `tide-sim`: deterministic simulator with partition injection + adversarial mode; prove the overshoot bound holds ([design](docs/SIMULATION.md))
+- [~] **M1** — `tide-sim`: **fluid model shipped** — reproduces the preprint's Table 1 in CI and demonstrates the conditional bound (naive = unbounded, escrow/frozen = bounded) ([design](docs/SIMULATION.md)). Next: the discrete, per-request multi-node + adversarial simulator.
 - [ ] **M2** — `tide-gossip`: SWIM membership + signed, robust, post-quantum gossip ([design](docs/GOSSIP_SECURITY.md))
 - [ ] **M3** — integrations: Spring Cloud Gateway filter, servlet filter, gRPC interceptor; Grafana dashboard of the ledger
 - [ ] **M4** — formalize the bound as a theorem; benchmark vs. central-Redis and plain-gossip; write-up
