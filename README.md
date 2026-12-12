@@ -49,11 +49,11 @@ Three loops over one shared kernel:
 2. **Gossip tick:** nodes exchange demand and admission counts; each takes a demand-proportional share of the global limit, and the fleet reconstructs the **credit ledger** `E = admitted − target`.
 3. **Health governor (slow):** the global limit itself breathes via AIMD on a backend-latency signal; tenant weights split it fairly.
 
-The ledger is the new idea — an amortized, bounded, self-repaying error term that gives a local-first limiter the long-run accuracy only a central store used to offer. The full design, math, and honest prior-art accounting are in **[docs/DESIGN.md](docs/DESIGN.md)**.
+The ledger is the new idea — an explicit, repayable error term that gives a local-first limiter long-run accuracy a plain gossip limiter never recovers. The engineering design is in **[docs/DESIGN.md](docs/DESIGN.md)**; the formal analysis — the ledger, the *conditional* partition bound, the repayment result, and a reproducible fluid experiment — is in the **[technical preprint](docs/TIDE-Research-Paper.md)**.
 
 ## Security
 
-A rate limiter is a security control, so Tide is designed adversarially. The key idea: the overshoot bound `Δ_max` is also **the maximum gain available to an attacker who can induce a partition**, so proving and minimizing it is a security guarantee — the goal is *Byzantine-bounded overshoot*. The coordination layer resists a lying node with **signed gossip + robust (trimmed-mean) aggregation**, and a future quantum adversary with **post-quantum signatures (ML-DSA)**. Quantum offers no speedup to the limiter itself; that's stated plainly, not hyped.
+A rate limiter is a security control, so Tide is designed adversarially. The key idea: an attacker who can *sustain* an induced partition drives **unbounded** over-admission under the naive policy, so a finite bound `Δ_max` is a *design choice* (bounded duration, frozen shares, or escrow), not a free property — reaching it is the security goal (*conditional* Byzantine-bounded overshoot). The coordination layer resists a lying node with **signed gossip + robust (trimmed-mean) aggregation**, and a future quantum adversary with **post-quantum signatures (ML-DSA)**. Quantum offers no speedup to the limiter itself; that's stated plainly, not hyped.
 
 - [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — attackers, assets, threats, mitigations
 - [docs/GOSSIP_SECURITY.md](docs/GOSSIP_SECURITY.md) — signed, robust, post-quantum gossip (M2 design)

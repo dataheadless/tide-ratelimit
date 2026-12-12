@@ -106,25 +106,36 @@ sometimes" into "exactly right, eventually, with a bounded gap."
 3. **Loop C — health governor (slow):** global `R(t)` breathes via AIMD on a latency-gradient signal; tenant
    weights split `R` across *active* tenants (work-conserving).
 
-## 4. The guarantee (sketch)
+## 4. The guarantee — conditional, not absolute
 
-The claim is not "Tide never over-admits." It will, briefly, during a partition. The claim is that total
-over-admission is bounded and then erased.
+**The formal treatment lives in [TIDE-Research-Paper.md](TIDE-Research-Paper.md) §3.** This section is the
+honest short version, and it corrects an earlier overclaim in this document: Tide does **not** have an
+unconditional overshoot bound. The guarantee is two separate questions.
 
-1. During a partition of duration `τ`, disconnected nodes enforce their last-known shares (summing to ≤ `R_k`).
-   Excess accrues only from stale demand estimates, bounded by `τ · R_k · ε` where `ε` is the max
-   share-estimate error. So `E_k ≤ Δ_max = τ·R_k·ε + N·g`, with `g` one gossip period of in-flight admissions.
-2. On reconnect, the integral term drains `E_k` at rate `K_I·E_k` — exponential decay, time constant `1/K_I`.
-3. Therefore `|A(t) − A*(t)| ≤ Δ_max` for all `t`, decaying to 0 within `O(1/K_I)` after any disturbance. Over
-   any window longer than the horizon, Tide is rate-exact.
+**(a) How much debt can accrue during isolation.** If, throughout a partition of duration `τ`, the *aggregate*
+configured rate exceeds the target by at most `σ` (that is, `Σ_i r_i(u) − R_k ≤ σ`), then the debt accrued is
+bounded by `Σ_i b_i + ∫σ` — for constant `R_k` and `σ ≤ ε·R_k`, at most `ε·R_k·τ`. **The catch:** the naive
+demand-proportional policy does *not* guarantee that premise. Two saturated, disconnected gateways that each
+normalize their demand against `R_k` will each allocate ~`R_k` and admit ~`2R_k` together, so debt grows at
+~`R_k` per second with **no finite, duration-independent bound** as `τ → ∞`. A hard envelope requires an
+explicit mechanism: a **bounded partition-duration assumption**, a **frozen collectively-valid share set**, or
+**conserved quota rights (escrow)**. That is a deliberate design choice, not a free property.
+
+**(b) How fast debt is repaid after reconciliation.** With an exact, agreed ledger at each `Δ`-second tick and
+rates in the unclipped region, the fluid model gives `E_{j+1} = (1 − KΔ)·E_j`: convergent for `0 < KΔ < 2`,
+monotone for `0 < KΔ < 1`, with an explicit time-to-tolerance. Clipping at zero and observation delay change
+the trajectory and need the separate stability analysis in the paper (§3.2).
+
+So Tide's contribution is not "a magic bound." It is **making cumulative error an explicit, repayable
+quantity** — bounded during isolation *only under a stated aggregate-rate envelope*, and provably repaid
+afterward *only under stated conditions*. The paper's fluid experiment (§4) and `tide-sim` (M1) measure
+exactly these.
 
 **Tradeoff, stated plainly:** a tenant that got a free burst during a partition is throttled slightly below
-its limit just afterward. That is correct (the average is preserved) but must be *visible* or it reads as a
-bug — so `E_k` and "currently repaying" are first-class metrics. Stability needs `K_I` tuned against the
-gossip period; too aggressive and the fleet oscillates (integral windup). Tide clamps the correction and caps
-credit to prevent it.
-
-Turning this sketch into a theorem, and validating it in `tide-sim`, is milestone M1/M4.
+its limit just afterward (the average is preserved, but it must be *visible* — `E_k` and "repaying" are
+first-class metrics). Stability needs `K` tuned against the tick period; too aggressive and the fleet
+oscillates. Tide clamps the correction and caps spendable credit — but note a credit cap bounds what a tenant
+can *spend*, not the magnitude of the accounting error itself.
 
 ## 5. Reference pseudocode
 
@@ -192,10 +203,11 @@ open-source." A defensible, truthful claim — a better footing than an overclai
 ## 8. Security
 
 A rate limiter is a security control, so Tide has an explicit adversarial design. The headline idea connects
-directly to §4: **`Δ_max` is not only a correctness bound, it is the maximum gain available to an attacker who
-can induce a partition.** Minimizing and proving it is therefore a security objective, and the guarantee we
-aim to publish is the stronger **"over-admission is bounded by `Δ_max` and repaid, even with up to `f`
-Byzantine nodes"** — the *Byzantine-bounded overshoot* claim.
+directly to §4: an attacker who can **sustain** an induced partition drives *unbounded* over-admission under
+the naive policy, so a finite `Δ_max` is a design choice (bounded duration, frozen shares, or escrow), not a
+free property. Getting there is the security objective, and the guarantee is therefore **conditional**:
+*"with frozen shares (or escrow) and up to `f` Byzantine nodes under robust aggregation, over-admission is
+bounded by `Δ_max` and repaid after reconciliation."* We do not claim an unconditional bound.
 
 The coordination layer defends against a lying node with **signed gossip** and **robust aggregation** (trimmed
 mean, not a sum, so one liar's influence is bounded), and against a future quantum adversary with

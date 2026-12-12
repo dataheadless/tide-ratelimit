@@ -35,18 +35,25 @@ Trace ──▶ Scheduler (virtual clock) ──▶ [ Node_1 ... Node_N ] ──
 | Baseline | Behaviour | What it shows |
 |---|---|---|
 | `central` | Single exact counter; every admit pays a modelled RTT | Upper bound on accuracy, lower bound on latency |
-| `gossip-naive` | Demand-proportional shares, **no** ledger correction | Shows the unbounded, never-repaid drift Tide fixes |
-| `tide` | Full design: GCRA + shares + ledger + health | The thing under test |
+| `local-static` | Fixed local quotas, no sharing | Stranded capacity under demand skew |
+| `gossip-naive` | Demand-proportional shares, **no** ledger repayment | Drift that is never repaid |
+| `escrow` | Conserved quota rights partitioned across nodes | A hard, duration-independent envelope — at the cost of stranded or denied rights |
+| `tide` | GCRA + demand shares + repayable ledger (+ optional frozen-shares/escrow) | Repayment after reconciliation; a hard envelope **only** with frozen shares or escrow |
 
-The headline deliverable is a plot of `E_k` over time through a partition for all three: `central` flat at ~0,
-`gossip-naive` stepping up and staying up, `tide` spiking to ≤ `Δ_max` then decaying back to 0.
+The headline deliverable is a plot of `E_k` over time through a partition: `central` flat at ~0,
+`gossip-naive` stepping up and staying up, `tide` repaying the debt back toward 0 after heal, and `escrow`
+holding a hard envelope throughout. Crucially, the plot must also show that **naive-share `tide` does *not*
+hold a bound during a sustained split** — the honest result from the paper's §3.1, not a result to hide.
 
 ## 4. Scenarios
 
 - **S1 — Steady state:** uniform load; assert all three stay near target, Tide adds no steady-state error.
 - **S2 — Burst:** a tenant bursts within budget; assert the burst is absorbed and repaid.
-- **S3 — Partition:** split the fleet for a window; assert `max |E_k| ≤ Δ_max` and repayment within
-  `O(1/K_I)` after heal. **This is the core result.**
+- **S3 — Partition:** split the fleet for a window. Under the naive share policy, confirm debt grows ~`R_k`/s
+  with **no** duration-independent bound (reproducing the paper's §3.1 counterexample — an expected, honest
+  result). Under **frozen shares** or **escrow**, assert `max |E_k| ≤ Δ_max`. In all cases, assert that
+  post-heal repayment matches the `E_{j+1} = (1 − KΔ)·E_j` model within the unclipped region. **This is the
+  core result.**
 - **S4 — Capacity loss:** nodes drop out; assert shares re-proportion and no tenant is over-throttled.
 - **S5 — Many tenants:** fairness under contention; assert work-conserving weighted shares.
 
