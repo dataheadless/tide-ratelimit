@@ -23,6 +23,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.DoubleAdder;
 
 /**
@@ -92,6 +95,8 @@ public final class GossipNode implements AutoCloseable {
     private long epoch;
     private long sequence;
 
+    private ScheduledExecutorService ticker;
+
     private GossipNode(Builder b) {
         this.nodeId = b.nodeId;
         this.epochSeconds = b.epochSeconds;
@@ -132,6 +137,41 @@ public final class GossipNode implements AutoCloseable {
     public void tickAt(long now) {
         publish(now);
         recompute(now);
+    }
+
+    /**
+     * Starts a real epoch clock: a daemon thread ticks this node (publish then recompute) every
+     * {@code epochSeconds} against {@link System#nanoTime()}. This is the production drive mode — each node
+     * ticks on its own timer and acts on whatever gossip it has received, no cross-node lockstep. Idempotent.
+     *
+     * @return this node, for chaining
+     */
+    public synchronized GossipNode start() {
+        if (ticker != null) {
+            return this;
+        }
+        ticker = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "tide-gossip-tick-" + nodeId);
+            t.setDaemon(true);
+            return t;
+        });
+        long periodNanos = (long) (epochSeconds * NANOS_PER_SECOND);
+        ticker.scheduleAtFixedRate(() -> {
+            try {
+                tickAt(System.nanoTime());
+            } catch (RuntimeException ignored) {
+                // A tick must never let the scheduler die; the next tick recovers.
+            }
+        }, periodNanos, periodNanos, TimeUnit.NANOSECONDS);
+        return this;
+    }
+
+    /** Stops the epoch clock started by {@link #start()}. Idempotent; the request path stays usable. */
+    public synchronized void stop() {
+        if (ticker != null) {
+            ticker.shutdownNow();
+            ticker = null;
+        }
     }
 
     /**
@@ -220,6 +260,7 @@ public final class GossipNode implements AutoCloseable {
 
     @Override
     public void close() {
+        stop();
         transport.close();
     }
 
