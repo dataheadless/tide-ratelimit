@@ -52,6 +52,7 @@
     <module>tide-sim</module>
     <module>tide-micrometer</module>
     <module>tide-servlet</module>
+    <module>tide-gossip</module>
     <module>tide-bench</module>
   </modules>
 
